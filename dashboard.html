@@ -44,6 +44,26 @@
     font-size:11.5px;padding:2px 10px;border-radius:999px;white-space:nowrap;
     background:var(--jade-soft);color:var(--jade-ink);margin-inline-start:8px;
   }
+  .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+  .lcard{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;
+         cursor:pointer;text-align:start;font:inherit;color:inherit;width:100%}
+  .lcard:hover{border-color:var(--jade)}
+  .lcard.late{border-color:var(--alert)}
+  .lcard .lh{display:flex;gap:10px;align-items:flex-start}
+  .lcard .lh .t{flex:1;min-width:0}
+  .lcard .lcode{font-family:var(--display);font-size:19px;font-weight:600;line-height:1.2}
+  .lcard .lprod{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+  .lcard .lchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+  .lcard .lbar{display:flex;height:10px;background:var(--surface-2);border-radius:5px;overflow:hidden;margin:10px 0 6px}
+  .lcard .lbar i{display:block;height:100%}
+  .lcard .lnums{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center}
+  .lcard .lnums b{display:block;font-family:var(--display);font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+  .lcard .lnums span{font-size:11px;color:var(--ink-3)}
+  .lcard .lnums .ok b{color:var(--jade-ink)} .lcard .lnums .wt b{color:var(--amber)} .lcard .lnums .bd b{color:var(--alert)}
+  .lcard .lfoot{font-size:12px;color:var(--ink-3);margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
+  .lcard .lfoot b{color:var(--ink);font-weight:600}
+  .lkey{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--ink-3);margin:0 0 8px}
+  .lkey i{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-inline-end:4px}
   .lotlist{font-size:11px;color:var(--ink-3);font-weight:400;white-space:normal}
   td .lotlist{display:block;margin-top:1px}
   .kpi.warn .v{color:var(--amber)}
@@ -170,9 +190,9 @@
     <section>
       <div class="sec-head">
         <h2>ล็อตที่กำลังทำ</h2>
-        <span class="hint">ของที่ยังอยู่ในสายการผลิต</span>
+        <span class="hint" id="lots-sum">ของที่ยังอยู่ในสายการผลิต · แตะการ์ดเพื่อดูเฉพาะล็อตนั้น</span>
       </div>
-      <div class="panel scroll"><table id="lots"></table></div>
+      <div class="lkey" id="lots-key"></div><div class="lgrid" id="lots"></div>
     </section>
 
     <section id="sec-rework" hidden>
@@ -416,7 +436,7 @@
     sel.innerHTML = '<option value="">— ทุกล็อต —</option>' +
       (lots || []).map(function (l) {
         return '<option value="' + J.esc(l.code) + '">' + J.esc(l.code) + " · " +
-          J.esc(l.product_code) + (l.status === "open" ? "" : " (ปิดแล้ว)") + "</option>";
+          J.esc(l.product_code) + (l.product_name ? " " + J.esc(l.product_name) : "") + (l.status === "open" ? "" : " (ปิดแล้ว)") + "</option>";
       }).join("");
     sel.value = keep;
   }
@@ -717,29 +737,66 @@
     var open = lots.filter(function (l) {
       return one ? l.code === one : l.status === "open" && !l.rework;
     });
-    if (!open.length) { $("lots").innerHTML = '<tr><td class="empty">ไม่มีล็อตที่กำลังทำอยู่</td></tr>'; return; }
-    $("lots").innerHTML =
-      "<thead><tr><th>ล็อต</th><th>สินค้า</th><th>เริ่มเมื่อ</th><th class='num'>เปิด</th><th class='num'>ผ่าน QC</th>" +
-      "<th class='num'>รอตรวจ</th>" +
-      "<th class='num'>เสีย</th><th class='num'>ค้างในสาย</th><th>ขั้นตอนล่าสุด</th><th>กำหนดส่ง</th></tr></thead><tbody>" +
-      open.map(function (l) {
-        var late = l.due_date && l.due_date < J.today();
-        var wait = Number(l.qc_pending) || 0;
-        return "<tr><td>" + J.esc(l.code) + '</td><td><span class="withpic">' +
+    var today = J.today();
+    $("lots-key").innerHTML = open.length ?
+      '<span><i style="background:var(--jade)"></i>ผ่าน QC</span>' +
+      '<span><i style="background:var(--amber)"></i>รอตรวจ</span>' +
+      '<span><i style="background:var(--alert)"></i>เสีย</span>' +
+      '<span><i style="background:var(--surface-2);border:1px solid var(--line)"></i>ค้างในสาย</span>' : "";
+    if (!open.length) { $("lots").innerHTML = '<p class="empty">ไม่มีล็อตที่กำลังทำอยู่</p>'; return; }
+    // เลยกำหนดก่อน → ใกล้กำหนด → ไม่มีกำหนด (เก่าสุดก่อน)
+    open = open.slice().sort(function (x, y) {
+      var dx = x.due_date || "9999", dy = y.due_date || "9999";
+      if (dx !== dy) return dx < dy ? -1 : 1;
+      return String(x.opened_at || "") < String(y.opened_at || "") ? -1 : 1;
+    });
+    var nLate = open.filter(function (l) { return l.status === "open" && l.due_date && l.due_date < today; }).length;
+    if (!one) $("lots-sum").textContent = open.length + " ล็อต" + (nLate ? " · เลยกำหนด " + nLate : "") +
+      " · แตะการ์ดเพื่อดูเฉพาะล็อตนั้น";
+    $("lots").innerHTML = open.map(function (l) {
+      var qty = Number(l.qty_opened) || 0, ok = Number(l.qc_passed) || 0, wait = Number(l.qc_pending) || 0;
+      var bad = Number(l.total_bad) || 0, wip = Number(l.wip) || 0;
+      var w = function (v) { return qty ? Math.min(v / qty * 100, 100).toFixed(1) + "%" : "0%"; };
+      var late = l.status === "open" && l.due_date && l.due_date < today;
+      var done = qty ? Math.round(ok / qty * 100) : 0;
+      return '<button type="button" class="lcard' + (late ? " late" : "") + '" data-lot="' + J.esc(l.code) + '">' +
+        '<div class="lh">' +
           (l.has_photo ? '<img class="lotpic sm" data-pic="' + J.esc(l.product_code) + '" alt="">' : "") +
-          '<span class="txt">' + J.esc(l.product_code) + " " + J.esc(l.product_name) +
-          "</span></span></td><td>" + J.esc(J.thDate(l.opened_at)) +
-          (l.days != null ? ' <span class="lotlist">' + J.nf.format(l.days) + " วัน</span>" : "") +
-          "</td><td class='num'>" + J.nf.format(l.qty_opened) +
-          "</td><td class='num'>" + J.nf.format(l.qc_passed) + "</td><td class='num'>" +
-          (wait ? '<span class="chip warn">' + J.nf.format(wait) + "</span>" : "—") + "</td><td class='num'>" +
-          J.nf.format(l.total_bad) + "</td><td class='num'>" + J.nf.format(l.wip) + "</td><td>" +
-          J.esc(l.last_step || "—") + "</td><td>" +
-          (l.due_date ? '<span class="chip ' + (late ? "bad" : "ok") + '">' + J.thDate(l.due_date) + "</span>" : "—") +
-          "</td></tr>";
-      }).join("") + "</tbody>";
+          '<div class="t"><div class="lcode">' + J.esc(l.code) + "</div>" +
+          '<div class="lprod">' + J.esc(l.product_code) + " · " + J.esc(l.product_name || "") + "</div>" +
+          '<div class="lchips">' +
+            (l.due_date ? '<span class="chip ' + (late ? "bad" : "ok") + '">' + (late ? "เลยกำหนด " : "ส่ง ") +
+              J.esc(J.thDate(l.due_date)) + "</span>" : '<span class="chip idle">ไม่มีกำหนดส่ง</span>') +
+            (l.status !== "open" ? '<span class="chip idle">ปิดแล้ว</span>' : "") +
+          "</div></div>" +
+          '<div style="text-align:end"><div class="lcode">' + done + '%</div><div class="lprod">เสร็จ</div></div>' +
+        "</div>" +
+        '<span class="lbar">' +
+          '<i style="width:' + w(ok) + ';background:var(--jade)"></i>' +
+          '<i style="width:' + w(wait) + ';background:var(--amber)"></i>' +
+          '<i style="width:' + w(bad) + ';background:var(--alert)"></i>' +
+        "</span>" +
+        '<div class="lnums">' +
+          '<div class="ok"><b>' + J.nf.format(ok) + "</b><span>ผ่าน QC</span></div>" +
+          '<div class="wt"><b>' + (wait ? J.nf.format(wait) : "—") + "</b><span>รอตรวจ</span></div>" +
+          '<div class="bd"><b>' + J.nf.format(bad) + "</b><span>เสีย</span></div>" +
+          "<div><b>" + J.nf.format(wip) + "</b><span>ค้างในสาย</span></div>" +
+        "</div>" +
+        '<div class="lfoot">เปิด <b>' + J.nf.format(qty) + "</b> ชิ้น · เริ่ม " + J.esc(J.thDate(l.opened_at)) +
+          (l.days != null ? " (" + J.nf.format(l.days) + " วัน)" : "") +
+          "<br>ขั้นล่าสุด <b>" + J.esc(l.last_step || "—") + "</b></div>" +
+        "</button>";
+    }).join("");
     Array.prototype.forEach.call($("lots").querySelectorAll("[data-pic]"), function (im) {
       J.setPhoto(im, im.dataset.pic, true);
+    });
+    Array.prototype.forEach.call($("lots").querySelectorAll("[data-lot]"), function (b) {
+      b.addEventListener("click", function () {
+        var sel = $("r-lot");
+        sel.value = one ? "" : b.dataset.lot;
+        load();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
     });
   }
 
