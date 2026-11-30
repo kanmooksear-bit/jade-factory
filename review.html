@@ -478,6 +478,7 @@
               ? ' <span class="chip warn">งานแก้ของ ' + J.esc(r.rework_of || "ไม่ระบุ") + "</span>"
               : "") +
             (r.auto_note ? ' <span class="chip idle">' + J.esc(r.auto_note) + "</span>" : "") +
+            (r.offsite_place ? ' <span class="chip warn">ไปช่วยที่ ' + J.esc(r.offsite_place) + "</span>" : "") +
           '</span><span class="n">' + (r.repair ? "" : J.nf.format(r.qty_good)) +
             (r.qty_bad ? "<i>เสีย " + J.nf.format(r.qty_bad) + "</i>" : "") + "</span></div>" +
           '<div class="s">' + J.esc(when) + (r.note ? " · " + J.esc(r.note) : "") +
@@ -495,6 +496,11 @@
             ? '<div class="s">ยืนยันโดย ' + J.esc(r.reviewed_by) + "</div>" : "") +
           '<div class="tools">' +
             '<button class="btn btn-sm" data-edit="' + J.esc(r.id) + '" type="button">แก้ไข</button>' +
+            (r.category === "other" && !r.repair
+              ? '<button class="btn btn-sm btn-ghost" data-off="' + J.esc(r.id) + '" data-place="' +
+                J.esc(r.offsite_place || "") + '" type="button">' +
+                (r.offsite_place ? "ไม่ใช่ไปช่วยที่อื่น" : "ติดป้ายไปช่วยที่อื่น") + "</button>"
+              : "") +
             (r.photos
               ? '<button class="btn btn-sm btn-ghost" data-shots="' + J.esc(r.id) + '" type="button">ดูรูป ' + r.photos + " ใบ</button>"
               : '<span class="chip idle">ไม่มีรูปหลักฐาน</span>') +
@@ -515,6 +521,21 @@
     });
     Array.prototype.forEach.call($("list").querySelectorAll("[data-edit]"), function (b) {
       b.addEventListener("click", function () { openEdit(b.dataset.edit); });
+    });
+    // ไปช่วยงานที่อื่น: ติด/เอาป้ายออก
+    Array.prototype.forEach.call($("list").querySelectorAll("[data-off]"), function (b) {
+      b.addEventListener("click", function () {
+        var place = "";
+        if (!b.dataset.place) {
+          place = prompt("ไปช่วยงานที่ไหน", "ตึกกันตนา");
+          if (place === null || !place.trim()) return;
+        }
+        var m = J.me.get();
+        b.disabled = true;
+        J.rpc("sup_set_offsite", { p_name: m.name, p_pin: m.pin, p_id: b.dataset.off, p_place: place.trim() })
+          .then(function () { load(); })
+          .catch(function (err) { alert(err.message); b.disabled = false; });
+      });
     });
     sync();
   }

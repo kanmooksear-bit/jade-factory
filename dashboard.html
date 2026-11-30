@@ -266,6 +266,19 @@
       <div class="panel scroll"><table id="bywho"></table></div>
     </section>
 
+    <section id="sec-offsite" hidden>
+      <div class="sec-head">
+        <h2>ไปช่วยงานที่อื่น</h2>
+        <span class="hint" id="off-sum">นอกโรงงาน · นับเฉพาะที่หัวหน้ายืนยันแล้ว</span>
+      </div>
+      <div class="kpis" id="off-kpis" style="margin-bottom:12px"></div>
+      <div class="panel scroll" style="margin-bottom:12px"><table id="off-people"></table></div>
+      <details class="off-more">
+        <summary class="hint">ดูทีละวัน</summary>
+        <div class="panel scroll" style="margin-top:8px"><table id="off-list"></table></div>
+      </details>
+    </section>
+
     <section id="sec-other">
       <div class="sec-head">
         <h2>งานอื่น / วันลา / งานซ่อม</h2>
@@ -485,6 +498,7 @@
     renderByProd(d.by_product || [], one);
     renderByStep(d.by_step || [], one);
     renderCauses(d);
+    renderOffsite(d.offsite);
     renderOther(d.other_work || []);
   }
 
@@ -911,6 +925,41 @@
     return ((m >= 60 ? J.nf.format(Math.floor(m / 60)) + " ชม. " : "") +
             (m % 60 ? (m % 60) + " น." : "")).trim();
   }
+  /* ไปช่วยงานที่อื่น — หัวหน้าเท่านั้น (ฐานข้อมูลไม่ส่งให้พนักงาน) */
+  function renderOffsite(o) {
+    $("sec-offsite").hidden = !o;
+    if (!o) return;
+    var hrsTxt = function (m) { return (Math.round((Number(m) || 0) / 6) / 10).toLocaleString("th-TH"); };
+    $("off-sum").textContent = "นอกโรงงาน · นับเฉพาะที่หัวหน้ายืนยันแล้ว" +
+      (Number(o.pending) ? " · รอตรวจอีก " + o.pending + " รายการ (ยังไม่นับ)" : "") +
+      (Number(o.no_time) ? " · ไม่ได้ลงเวลา " + o.no_time + " รายการ" : "");
+    $("off-kpis").innerHTML = [
+      { k: "ไปช่วยกี่วัน", v: J.nf.format(o.days || 0), u: "วัน", f: "นับวันที่มีคนไปอย่างน้อย 1 คน" },
+      { k: "คน-วัน", v: J.nf.format(o.person_days || 0), u: "คน-วัน", f: J.nf.format(o.people || 0) + " คนที่ไป" },
+      { k: "เวลาที่ไปช่วย", v: hrsTxt(o.minutes), u: "ชม.", f: "รวมทุกคน" }
+    ].map(function (t) {
+      return '<div class="kpi"><span class="k">' + J.esc(t.k) + '</span><span class="v">' + t.v +
+        "<small>" + J.esc(t.u) + '</small></span><span class="f">' + J.esc(t.f) + "</span></div>";
+    }).join("");
+    var ppl = o.by_person || [];
+    $("off-people").innerHTML = !ppl.length
+      ? '<tr><td class="empty">ช่วงนี้ไม่มีใครไปช่วยงานที่อื่น</td></tr>'
+      : "<thead><tr><th>ชื่อ</th><th class='num'>วัน</th><th class='num'>ชม.</th><th>ไปที่</th><th>วันที่</th></tr></thead><tbody>" +
+        ppl.map(function (x) {
+          return "<tr><td>" + J.esc(x.name) + "</td><td class='num'>" + J.nf.format(x.days) + "</td><td class='num'>" +
+            hrsTxt(x.minutes) + "</td><td>" + J.esc(x.places || "") + "</td><td>" +
+            J.esc((x.dates || []).map(function (dd) { return J.thDate(dd); }).join(", ")) + "</td></tr>";
+        }).join("") + "</tbody>";
+    var list = o.list || [];
+    $("off-list").innerHTML = !list.length ? '<tr><td class="empty">—</td></tr>'
+      : "<thead><tr><th>วันที่</th><th>ชื่อ</th><th>ที่</th><th>เวลา</th><th class='num'>ชม.</th><th>ทำอะไร</th></tr></thead><tbody>" +
+        list.map(function (x) {
+          return "<tr><td>" + J.esc(J.thDate(x.d)) + "</td><td>" + J.esc(x.name) + "</td><td>" + J.esc(x.place) + "</td><td>" +
+            (x.t1 ? J.esc(x.t1 + "–" + x.t2) : "—") + "</td><td class='num'>" + (x.minutes == null ? "—" : hrsTxt(x.minutes)) +
+            "</td><td>" + J.esc(x.note) + "</td></tr>";
+        }).join("") + "</tbody>";
+  }
+
   function renderOther(rows) {
     var base = "ไม่นับเข้ายอดผลิต · นับเฉพาะที่หัวหน้ายืนยันแล้ว";
     if (!rows.length) {

@@ -56,6 +56,11 @@
   .ac-job small{display:block;font-size:12px;color:var(--ink-3)}
   .ac-sum{margin-top:8px;font-size:13px;font-weight:600;color:var(--alert)}
   .ac-sum.ok{color:var(--jade)}
+  /* ---------- ไปช่วยงานที่อื่น ---------- */
+  .field.os .os-chk{display:flex;align-items:center;gap:10px;font-size:15px;color:inherit;letter-spacing:0;cursor:pointer}
+  .field.os .os-chk input{width:20px;height:20px;margin:0;padding:0;flex:none;accent-color:var(--jade)}
+  .field.os #o-place-wrap{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+  .field.os #o-place-wrap[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -221,6 +226,14 @@
         <div class="field">
           <label for="o-note">ทำอะไร</label>
           <input id="o-note" type="text" placeholder="เช่น ขัดโซ่ / ลากิจ">
+        </div>
+        <div class="field os">
+          <label class="os-chk"><input type="checkbox" id="o-offsite"> ไปช่วยงานที่อื่น (นอกโรงงาน)</label>
+          <div id="o-place-wrap" hidden>
+            <input id="o-place" type="text" list="o-place-list" placeholder="ไปที่ไหน เช่น ตึกกันตนา">
+            <datalist id="o-place-list"><option value="ตึกกันตนา"><option value="ฝั่งออฟฟิศ"><option value="คลังสินค้า"></datalist>
+            <span class="hint">หัวหน้าจะเห็นสรุปในแดชบอร์ดว่าไปช่วยกี่วัน กี่ชั่วโมง — ใส่เวลาเริ่ม–เสร็จด้วย</span>
+          </div>
         </div>
         <div class="field">
           <label for="o-step">ขั้นตอนที่เกี่ยวข้อง (ไม่บังคับ)</label>
@@ -1062,11 +1075,23 @@
     });
   });
 
+  // ไปช่วยงานที่อื่น: จำชื่อที่ล่าสุดไว้ในเครื่อง ครั้งหน้าไม่ต้องพิมพ์ใหม่
+  $("o-offsite").addEventListener("change", function () {
+    $("o-place-wrap").hidden = !this.checked;
+    if (this.checked && !$("o-place").value) {
+      try { $("o-place").value = localStorage.getItem("jade.offsite") || ""; } catch (e) {}
+    }
+  });
+
   $("submit-other").addEventListener("click", function () {
     var m = J.me.get();
     var note = $("o-note").value.trim();
     if (!note) { J.msg($("form-msg"), "ใส่ว่าทำอะไรก่อน", "err"); return; }
+    var place = $("o-offsite").checked ? $("o-place").value.trim() : "";
+    if ($("o-offsite").checked && !place) { J.msg($("form-msg"), "ใส่ว่าไปช่วยงานที่ไหน", "err"); return; }
+    if (place) { try { localStorage.setItem("jade.offsite", place); } catch (e) {} }
     send({
+      p_offsite: place || null,
       p_name: m.name, p_pin: m.pin, p_category: "other",
       p_lot: null, p_step: $("o-step").value || null, p_machine: null,
       p_good: Number($("o-good").value || 0), p_bad: 0,
@@ -1076,6 +1101,7 @@
       p_time_end: $("o-tend").value || null
     }, $("submit-other"), function (r) {
       $("o-note").value = ""; $("o-good").value = "";
+      $("o-offsite").checked = false; $("o-place-wrap").hidden = true;
       $("o-tstart").value = ""; $("o-tend").value = "";
       updateOtherDuration();
       if (r && r.id) uploadShots(r.id);
@@ -1235,6 +1261,7 @@
             : "") +
           (e.machine ? " · " + e.machine : "") +
           (e.auto_note && e.auto_note !== e.note ? " · " + e.auto_note : "") +
+          (e.offsite_place ? " · ไปช่วยที่ " + e.offsite_place : "") +
           (e.photos ? " · " + e.photos + " รูป" : "") +
           (e.category === "production" && e.note ? " · " + e.note : "") +
           (e.repair ? (e.note ? " · " + e.note : "") + " · งานซ่อม"
